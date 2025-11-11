@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>پنل مدیریت دانش‌آموزان</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body { font-family: sans-serif; background:#0b0f14; color:#e6edf3; padding:20px; }
+.card { background:#0f1720; padding:16px; border-radius:10px; margin-bottom:12px; box-shadow:0 6px 18px rgba(0,0,0,0.5); }
+input, button { padding:8px; border-radius:6px; border:1px solid #2b333a; background:#091018; color:#e6edf3; }
+table { width:100%; border-collapse:collapse; margin-top:12px; }
+th, td { padding:10px; border-bottom:1px solid #1f2933; text-align:center; }
+th { background:#0b1220; }
+.actions button { margin:4px; }
+small.note { color:#9aa4af; display:block; margin-top:6px; }
+</style>
+</head>
+<body>
+<h1>📋 پنل مدیریت دانش‌آموزان</h1>
+<p class="note">این پنل جداست و با Worker API ارتباط می‌گیرد.</p>
+
+<div class="card">
+<h3>افزودن / بروزرسانی دانش‌آموز</h3>
+<div style="display:flex;gap:8px;flex-wrap:wrap;">
+<input id="name" placeholder="نام">
+<input id="national" placeholder="کد ملی (بدون فاصله)">
+<input id="score" placeholder="نمره">
+<input id="absent" placeholder="غیبت">
+<input id="updated" placeholder="تاریخ (اختیاری)">
+<button onclick="saveStudent()">💾 ذخیره</button>
+</div>
+</div>
+
+<div class="card">
+<h3>لیست دانش‌آموزان</h3>
+<div id="listArea">در حال بارگذاری...</div>
+</div>
+
+<script>
+const API_BASE = 'https://student-panel-worker.r8sansoltani.workers.dev';
+
+
+async function api(path, method='GET', body=null){
+  const opts = { method, headers:{} };
+  if(body){ opts.headers['Content-Type']='application/json'; opts.body=JSON.stringify(body); }
+  const res = await fetch(API_BASE + path, opts);
+  if (!res.ok) {
+    const txt = await res.text();
+    throw new Error(`API error ${res.status}: ${txt}`);
+  }
+  return res.json();
+}
+
+async function loadList(){
+  try {
+    const data = await api('/api/students');
+    const listArea = document.getElementById('listArea');
+    if(!data || data.length===0){ listArea.innerHTML='<p>هیچ داده‌ای موجود نیست.</p>'; return; }
+    let html='<table><thead><tr><th>نام</th><th>کد ملی</th><th>نمره</th><th>غیبت</th><th>تاریخ</th><th>عملیات</th></tr></thead><tbody>';
+    data.forEach((s, idx)=>{
+      html+=`<tr>
+        <td><input value="${escapeHtml(s.name||'')}" onchange="editField(${idx}, 'name', this.value)"></td>
+        <td><input value="${escapeHtml(s.national||'')}" onchange="editField(${idx}, 'national', this.value)"></td>
+        <td><input value="${escapeHtml(s.score||'')}" onchange="editField(${idx}, 'score', this.value)"></td>
+        <td><input value="${escapeHtml(s.absent||'')}" onchange="editField(${idx}, 'absent', this.value)"></td>
+        <td><input value="${escapeHtml(s.updated||'')}" onchange="editField(${idx}, 'updated', this.value)"></td>
+        <td class="actions">
+          <button onclick="saveExisting(${idx})">💾 ذخیره</button>
+          <button onclick="deleteExisting(${idx})">🗑 حذف</button>
+        </td>
+      </tr>`;
+    });
+    html+='</tbody></table>';
+    listArea.innerHTML=html;
+    sessionStorage.setItem('students', JSON.stringify(data));
+  } catch (e) {
+    document.getElementById('listArea').innerText = 'خطا در دریافت داده: ' + e.message;
+  }
+}
+
+function escapeHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); }
+function editField(idx, field, value){ const arr = JSON.parse(sessionStorage.getItem('students')||'[]'); arr[idx][field]=value; sessionStorage.setItem('students', JSON.stringify(arr)); }
+
+async function saveExisting(idx){
+  try {
+    const arr = JSON.parse(sessionStorage.getItem('students')||'[]');
+    await api('/api/students','POST',arr[idx]);
+    alert('ذخیره شد'); loadList();
+  } catch (e) { alert('خطا: '+e.message); }
+}
+
+async function deleteExisting(idx){
+  try {
+    const arr = JSON.parse(sessionStorage.getItem('students')||'[]');
+    if(!confirm('آیا حذف شود؟')) return;
+    await api('/api/students','DELETE',{ national: arr[idx].national });
+    alert('حذف شد'); loadList();
+  } catch (e) { alert('خطا: '+e.message); }
+}
+
+async function saveStudent(){
+  try {
+    const item = {
+      name: document.getElementById('name').value,
+      national: document.getElementById('national').value,
+      score: document.getElementById('score').value,
+      absent: document.getElementById('absent').value,
+      updated: document.getElementById('updated').value || new Date().toLocaleString('fa-IR')
+    };
+    if(!item.national){ alert('کد ملی لازم است'); return; }
+    await api('/api/students','POST',item);
+    alert('ذخیره شد');
+    document.getElementById('name').value=''; document.getElementById('national').value='';
+    document.getElementById('score').value=''; document.getElementById('absent').value=''; document.getElementById('updated').value='';
+    loadList();
+  } catch (e) { alert('خطا: '+e.message); }
+}
+
+loadList();
+</script>
+</body>
+</html>
